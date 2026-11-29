@@ -1,0 +1,125 @@
+# Local stack: PostgreSQL (one database per service), Redis (event bus),
+# the auth and notes services and the public gateway.
+#   cp .env.example .env && docker compose up --build
+# Only the gateway is published on the host; services talk on the private network.
+x-service: &service
+  build: .
+  image: go-boilerplate:local
+  restart: unless-stopped
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-jwt: &jwt
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+  JWT_TTL: ${JWT_TTL:-15m}
+  APP_ENV: ${APP_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-auth_svc}
+      NOTES_DB_PASSWORD: ${NOTES_DB_PASSWORD:-notes_svc}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-services.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8.10.3-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  auth-migrate:
+    <<: *service
+    restart: "no"
+    command: ["/app/auth", "migrate"]
+    environment:
+      DATABASE_URL: postgres://auth_svc:${AUTH_DB_PASSWORD:-auth_svc}@postgres:5432/auth?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  notes-migrate:
+    <<: *service
+    restart: "no"
+    command: ["/app/notes", "migrate"]
+    environment:
+      DATABASE_URL: postgres://notes_svc:${NOTES_DB_PASSWORD:-notes_svc}@postgres:5432/notes?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  auth:
+    <<: *service
+    command: ["/app/auth"]
+    environment:
+      <<: *jwt
+      HTTP_ADDR: ":8081"
+      DATABASE_URL: postgres://auth_svc:${AUTH_DB_PASSWORD:-auth_svc}@postgres:5432/auth?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      auth-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/healthcheck", "http://127.0.0.1:8081/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  notes:
+    <<: *service
+    command: ["/app/notes"]
+    environment:
+      <<: *jwt
+      HTTP_ADDR: ":8082"
+      DATABASE_URL: postgres://notes_svc:${NOTES_DB_PASSWORD:-notes_svc}@postgres:5432/notes?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      notes-migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/healthcheck", "http://127.0.0.1:8082/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    <<: *service
+    command: ["/app/gateway"]
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      HTTP_ADDR: ":8080"
+      AUTH_URL: http://auth:8081
+      NOTES_URL: http://notes:8082
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      auth: { condition: service_healthy }
+      notes: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "/app/healthcheck", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:
