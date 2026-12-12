@@ -38,14 +38,20 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - name: govulncheck
-        # The default scan only fails on reachable symbols; also fail when a
-        # required module has any known vulnerability, reachable or not.
+        shell: bash
         run: |
-          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -show verbose ./...
-          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -test -format json ./... > "$RUNNER_TEMP/govulncheck.json"
-          if grep -q '"finding"' "$RUNNER_TEMP/govulncheck.json"; then
-            echo "govulncheck: vulnerable modules required (see verbose output above)"; exit 1
-          fi
+          scanner=golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go run "$scanner" -test -show verbose ./...
+
+          # Include selected modules even if only another platform imports them.
+          modules=$(go list -m -f '{{if not .Main}}{{with .Replace}}{{.Path}}@{{.Version}}{{else}}{{.Path}}@{{.Version}}{{end}}{{end}}' all)
+          mapfile -t selected <<< "$modules"
+          go run "$scanner" -mode=query -format json "${selected[@]}" |
+            jq -es '
+              if (any(.[]; .config != null) | not) then error("missing scan report") else . end
+              | [.[] | .osv? | select(. != null and .withdrawn == null) | {id, summary}]
+              | if length == 0 then true else error(tostring) end
+            '
 
   docker:
     runs-on: ubuntu-latest
