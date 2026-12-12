@@ -169,6 +169,3 @@ func ReadCommon(r *Reader, service, defaultAddr string) Common {
 	}
 	return c
 }
-
-// Production reports whether the service runs in production.
-func (c Common) Production() bool { return c.Env == "production" }

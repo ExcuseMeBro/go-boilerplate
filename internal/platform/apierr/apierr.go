@@ -65,7 +65,6 @@ func Retryable(status int) bool {
 var (
 	ErrNotFound     = New(http.StatusNotFound, "not_found", "resource not found")
 	ErrUnauthorized = New(http.StatusUnauthorized, "unauthorized", "missing or invalid credentials")
-	ErrForbidden    = New(http.StatusForbidden, "forbidden", "not allowed")
 	ErrRateLimited  = New(http.StatusTooManyRequests, "rate_limited", "too many requests")
 	ErrInternal     = New(http.StatusInternalServerError, "internal", "internal error")
 	ErrUnavailable  = New(http.StatusServiceUnavailable, "unavailable", "service unavailable")
