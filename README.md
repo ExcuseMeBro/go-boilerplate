@@ -12,7 +12,7 @@ two example services with their own databases, and reliable async events.
 - 📬 **Reliable events**: transactional outbox → Redis Streams → idempotent inbox
 - 🧯 **One error format** for every service: `{"error":{"code","message","request_id","retryable"}}`
 - 🩺 `/healthz` and `/readyz` probes, JSON logs (`slog`) and graceful shutdown
-- 🐳 Distroless, non-root Docker image, plus Compose and GitHub Actions CI
+- 🐳 Distroless, non-root Docker image and Docker Compose
 - ✅ Unit, integration and end-to-end tests against real Postgres and Redis
 
 ## 🚀 Quick start
@@ -98,10 +98,14 @@ Every service reads environment variables and **fails fast** on a bad value.
 ## 🧪 Development
 
 ```bash
+gofmt -l .              # should print no files
+go vet ./...
 make test               # fast unit tests
 make deps-up            # throwaway Postgres + Redis
 make test-integration   # unit + integration + e2e
 make deps-down
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+docker build -t go-boilerplate:local .
 ```
 
 ## ➕ Add a service
