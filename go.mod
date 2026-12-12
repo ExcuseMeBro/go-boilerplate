@@ -1,6 +1,6 @@
 module github.com/ExcuseMeBro/go-boilerplate
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/gofiber/fiber/v3 v3.7.0
@@ -27,7 +27,7 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.81.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
